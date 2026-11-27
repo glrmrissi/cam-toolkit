@@ -1,0 +1,12 @@
+[Unit]
+Description=CAM alarmd - records snapshot+clip on every human/motion event
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 __ROOT__/access/cam_alarmd.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

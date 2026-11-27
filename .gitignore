@@ -1,0 +1,30 @@
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+snapshot*.jpg
+sn_pairs.json
+rec/
+.env
+creds.env
+
+# vendor firmware and flash dumps: proprietary (DMCA risk if pushed) and
+# mtd*/config partitions hold this unit's serial, wifi creds and hashes
+*.bin
+*.img
+*.squashfs
+*.cramfs
+*.ubi
+extracted/
+/firmware/
+/re/
+
+# keys, captures, exports: can carry creds, serials or LAN data
+*.pem
+*.key
+*.pcap
+*.pcapng
+*.log
+config_out/
+*.h264
+*.dvr

@@ -1,0 +1,13 @@
+[Unit]
+Description=CAM keepalive - re-exploits tokened shell :4444 after X6S-WEQ-H reboot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=__ROOT__/access/cam_watchdog.sh
+Restart=always
+RestartSec=15
+TimeoutStartSec=0
+
+[Install]
+WantedBy=default.target

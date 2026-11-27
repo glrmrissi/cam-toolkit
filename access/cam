@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PY="${PYTHON:-python3}"
+
+CREDS="$HOME/.config/cam/creds.env"
+[[ -f "$CREDS" ]] && source "$CREDS"
+
+CAM_IP="${CAM_IP:-192.168.200.108}"
+USER="${CAM_USER:-admin}"
+PASS="${CAM_PASS:-}"
+HASH="${CAM_HASH:-$PASS}"
+SHELL_PORT=4444
+
+cmd="${1:-help}"; shift || true
+
+case "$cmd" in
+  status|st)
+    exec "$PY" "$ROOT/access/cam_status.py" "$@"
+    ;;
+  shell|sh|telnet)
+    echo "[*] shell :$SHELL_PORT (nc -lk + token - if down, run: cam watchdog)"
+    exec "$PY" "$ROOT/access/exploit/shell.py"
+    ;;
+  watchdog|wd|keepalive)
+    echo "[*] watchdog: re-exploits the cam whenever the :$SHELL_PORT shell drops"
+    exec "$PY" "$ROOT/access/exploit/keepalive.py" "$@"
+    ;;
+  snapshot|snap|photo)
+    exec "$PY" "$ROOT/access/cam_snapshot.py" "$@"
+    ;;
+  stream|rtsp|video|live)
+    URL1="rtsp://$USER:$PASS@$CAM_IP:554/live/ch00_0"
+    URL2="rtsp://$CAM_IP:554/user=$USER&password=$PASS&channel=1&stream=0.sdp?"
+    echo "RTSP URLs (digest auth):"
+    echo "  $URL1"
+    echo "  $URL2"
+    if [[ "${1:-}" == "--play" || "${1:-}" == "-p" ]]; then
+      exec mpv --profile=low-latency "$URL1"
+    else
+      echo "  (cam stream --play  -> opens mpv)"
+    fi
+    ;;
+  run|exec|rce)
+    exec "$PY" "$ROOT/access/exploit/run_cmd.py" "$@"
+    ;;
+  creds|cred)
+    cat <<EOF
+Active credentials live in ~/.config/cam/creds.env (chmod 600).
+  DVRIP/ONVIF/web : \$CAM_USER / \$CAM_PASS or \$CAM_HASH (sofia hash)
+  RTSP digest     : \$CAM_USER / \$CAM_PASS
+  root OS         : root / xmhdipc (shadow; UART autologin, no password)
+Recovery paths    : /var/NetIPTokenInfo (RandomPwd plaintext),
+                    RandomAcc broadcast UDP :34569 (AES-128-CBC, key
+                    derived from serial+timestamp), resetpwd.cgi pre-auth
+EOF
+    ;;
+  sngen|sn-gen)
+    exec "$PY" "$ROOT/access/sn_gen.py" "$@"
+    ;;
+  snpairs|sn-pairs|scan-cams)
+    exec "$PY" "$ROOT/access/sn_pairs.py" "$@"
+    ;;
+  sncheck|sn-check)
+    exec "$PY" "$ROOT/access/sn_check.py" "$@"
+    ;;
+  reboot)
+    echo "[!] rebooting cam via RCE (run_cmd 'reboot')"
+    exec "$PY" "$ROOT/access/exploit/run_cmd.py" reboot
+    ;;
+  ptz)
+    echo "PTZ: cam ptz <left|right|up|down|stop>"
+    exec "$PY" "$ROOT/access/cam_ptz.py" "$@"
+    ;;
+  lockdown|isolate|killcloud)
+    echo "[!] LOCKDOWN: kills vendor cloud in flash (P2P/PMS/upgrade/DDNS residue)"
+    echo "    ICSee app only works on LAN afterwards. Undo: cam lockdown --undo"
+    exec "$PY" "$ROOT/access/cam_lockdown.py" "$@"
+    ;;
+  alarm|alarmd)
+    echo "[*] alarm daemon (snapshot+clip+notify on every human/motion event)"
+    exec "$PY" "$ROOT/access/cam_alarmd.py" "$@"
+    ;;
+  relay|remote)
+    echo "[*] TCP relays for remote access via mesh VPN (tailscale/wireguard)"
+    exec "$PY" "$ROOT/access/cam_relay.py" "$@"
+    ;;
+  cfg|config)
+    exec "$PY" "$ROOT/access/cam_config.py" "$@"
+    ;;
+  help|--help|-h|*)
+    cat <<EOF
+cam - persistent access toolkit (target $CAM_IP)
+
+  cam status        port matrix + DVRIP login test
+  cam shell         root shell (nc -lk + camsh token :$SHELL_PORT)
+  cam watchdog      watchdog that re-exploits after reboot (keepalive.py)
+  cam snapshot [f]  saves cam JPEG (default snapshot.jpg)
+  cam stream [--play]  RTSP URL / opens mpv
+  cam run "cmd"     runs command on cam via RCE (RunIperfTest)
+  cam ptz <dir>     moves the camera (left/right/up/down/stop)
+  cam creds         shows where credentials live + recovery paths
+  cam reboot        reboot via RCE
+  cam lockdown      KILLS vendor cloud on the cam (persistent; --undo reverts)
+  cam alarm         daemon: human/motion event -> snapshot+clip+notify
+  cam relay         TCP forwards for remote access via VPN (8554 RTSP)
+  cam cfg <sec>     DVRIP config get/set (ex: cam cfg get NetWork.Nat)
+
+Credentials   : ~/.config/cam/creds.env (see creds.example.env)
+Service       : access/install.sh (systemd --user, keepalive)
+WAN audit     : wan/wan_audit.py
+EOF
+    ;;
+esac
